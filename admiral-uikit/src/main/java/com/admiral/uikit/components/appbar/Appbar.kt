@@ -18,7 +18,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.res.use
 import androidx.core.view.children
 import androidx.core.view.isVisible
-import androidx.core.view.size
 import androidx.core.view.updatePadding
 import com.admiral.themes.ColorPaletteEnum
 import com.admiral.themes.ColorPaletteEnum.Companion.colorResToToken
@@ -30,6 +29,8 @@ import com.admiral.uikit.components.button.Button
 import com.admiral.uikit.components.cell.unit.IconCellUnit
 import com.admiral.uikit.components.text.TextView
 import com.admiral.uikit.components.textfield.TextFieldSearch
+import com.admiral.uikit.core.components.appbar.AppbarSize
+import com.admiral.uikit.core.components.appbar.AppbarType
 import com.admiral.uikit.core.components.button.ButtonSize
 import com.admiral.uikit.core.components.button.ButtonStyle
 import com.admiral.uikit.core.ext.withAlpha
@@ -43,8 +44,6 @@ import com.admiral.uikit.ext.getIntOrNull
 import com.admiral.uikit.ext.parseAttrs
 import com.admiral.uikit.ext.setMargins
 import kotlinx.coroutines.flow.StateFlow
-import com.admiral.uikit.core.components.appbar.AppbarSize
-import com.admiral.uikit.core.components.appbar.AppbarType
 
 class Appbar @JvmOverloads constructor(
     context: Context,
@@ -113,7 +112,7 @@ class Appbar @JvmOverloads constructor(
     /**
      * TextView shown at the right of the app bar.
      */
-    private val buttonMenu = Button(context).apply {
+    val buttonMenu = Button(context).apply {
         buttonSize = ButtonSize.Small
         buttonStyle = ButtonStyle.Ghost
         layoutParams =
@@ -183,7 +182,7 @@ class Appbar @JvmOverloads constructor(
             if (hasText) {
                 buttonMenu.text = value
                 if (buttonMenu.parent == null) {
-                    endContainer.addView(buttonMenu)
+                    addViewEnd(buttonMenu)
                 }
                 buttonMenu.isVisible = true
             } else {
@@ -198,6 +197,26 @@ class Appbar @JvmOverloads constructor(
             } else {
                 ""
             }
+        }
+
+    /**
+     * Handle is [buttonMenu] enabled or not.
+     * Can be set via xml attribute.
+     */
+    var isMenuEnabled: Boolean = true
+        set(value) {
+            field = value
+            buttonMenu.isEnabled = value
+        }
+
+    /**
+     * Handle is [buttonMenu] visibility.
+     * Can be set via xml attribute.
+     */
+    var isMenuVisible: Boolean = true
+        set(value) {
+            field = value
+            buttonMenu.isVisible = value
         }
 
     /**
@@ -275,11 +294,14 @@ class Appbar @JvmOverloads constructor(
     }
 
     /**
-     * Icon shown at the end of the app bar.
+     * Trailing action shared by NORMAL and SEARCH. Set iconEnd.icon to null to hide it.
+     * Configure iconTintColors, isEnabled and the click listener directly on this view.
      */
     val iconEnd = IconCellUnit(context).apply {
-        layoutParams = LayoutParams(ICONS_SIZE.dpToPx(context), ICONS_SIZE.dpToPx(context))
-        setMargins(0, EDIT_TEXT_MARGIN, 0, 0)
+        val size = ICONS_SIZE.dpToPx(context)
+        layoutParams = LinearLayout.LayoutParams(size, size).apply {
+            gravity = Gravity.CENTER_VERTICAL
+        }
     }
 
     var editTextDrawableStart: Drawable? = null
@@ -361,6 +383,9 @@ class Appbar @JvmOverloads constructor(
         }
 
     init {
+        searchContainer.addView(iconStart)
+        searchContainer.addView(textFieldSearch)
+
         parseAttrs(attrs, R.styleable.Appbar).use {
             appbarType = AppbarType.from(it.getInt(R.styleable.Appbar_admiralAppbarType, 0))
 
@@ -377,6 +402,8 @@ class Appbar @JvmOverloads constructor(
 
             titleText = it.getString(R.styleable.Appbar_admiralTitleText) ?: " "
             menuText = it.getString(R.styleable.Appbar_admiralMenuText) ?: ""
+            isMenuEnabled = it.getBoolean(R.styleable.Appbar_admiralIsMenuEnabled, true)
+            isMenuVisible = it.getBoolean(R.styleable.Appbar_admiralIsMenuVisible, true)
 
             isBackButtonEnabled = it.getBoolean(R.styleable.Appbar_admiralIsBackButtonEnabled, true)
             backButtonIcon = it.getDrawable(R.styleable.Appbar_admiralBackButtonIcon)
@@ -422,10 +449,6 @@ class Appbar @JvmOverloads constructor(
         addView(searchContainer)
 
         addView(textViewTitle)
-
-        searchContainer.addView(iconStart)
-        searchContainer.addView(textFieldSearch)
-        searchContainer.addView(iconEnd)
     }
 
     /**
@@ -449,7 +472,7 @@ class Appbar @JvmOverloads constructor(
     }
 
     fun addViewEnd(view: View) {
-        endContainer.addView(view, endContainer.size)
+        endContainer.addView(view, endContainer.indexOfChild(iconEnd))
     }
 
     fun inflateMenu(@MenuRes menuRes: Int, menu: Menu, inflater: MenuInflater) {
@@ -468,7 +491,7 @@ class Appbar @JvmOverloads constructor(
         invalidateTitleTextColor()
         invalidateBackButtonTintColors()
 
-        invalidateIconsColors()
+        // The icon ImageViews observe the theme and retain their individual tints.
         invalidateEditTextColors()
 
         invalidateMenuIcons()
@@ -550,6 +573,13 @@ class Appbar @JvmOverloads constructor(
     }
 
     private fun invalidateType() {
+        val target = if (appbarType == AppbarType.SEARCH) searchContainer else endContainer
+        if (iconEnd.parent !== target) {
+            (iconEnd.parent as? LinearLayout)?.removeView(iconEnd)
+            iconEnd.setMargins(0, if (target === searchContainer) EDIT_TEXT_MARGIN else 0, 0, 0)
+            target.addView(iconEnd)
+        }
+
         when (appbarType) {
             AppbarType.NORMAL -> {
                 startContainer.isVisible = true
